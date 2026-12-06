@@ -1,0 +1,68 @@
+name: Verify Lean proof
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Lean 4.36.0
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch the Mathlib build cache
+        working-directory: lean
+        run: '$HOME/.elan/bin/lake exe cache get'
+
+      - name: Build the lemma
+        working-directory: lean
+        run: '$HOME/.elan/bin/lake build Conjectures.Cuts.Taskb0825e6604efcdfa590e1f2c'
+
+      - name: Audit the statement and the axiom dependencies
+        working-directory: lean
+        run: |
+          set -o pipefail
+          "$HOME/.elan/bin/lake" env lean Check/Audit.lean | tee audit.log
+          python3 ../scripts/check_audit.py audit.log
+
+      - name: Refuse sorry
+        run: |
+          if grep -n "sorry" lean/Conjectures/Cuts/Taskb0825e6604efcdfa590e1f2c.lean; then
+            echo "FAIL: sorry found in the proof"
+            exit 1
+          fi
+          echo "OK: no sorry"
+
+      - name: Merge the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          status=$(curl -sS -o merge.json -w "%{http_code}" -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/pulls/${PR_NUMBER}/merge" \
+            -d '{"merge_method":"squash"}')
+          cat merge.json
+          if [ "$status" != "200" ]; then
+            echo "FAIL: merge returned HTTP $status"
+            exit 1
+          fi
