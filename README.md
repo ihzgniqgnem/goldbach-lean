@@ -20,3 +20,19 @@ lake exe cache get
 lake build Conjectures Check
 lake env lean Check/Audit.lean
 ```
+
+## Reusable bootstrap and PR helpers
+
+Both helpers use `https://doh.pub/dns-query` for GitHub DNS. They never submit or write to
+Goldbach research desk services. The PR helper uploads only the explicitly listed UTF-8 files,
+creates one commit based on the current `main`, and opens a PR for the Lean workflow.
+
+```sh
+python scripts/download_bootstrap.py --output goldbach-lean-main
+# Run from the repository root; set GITHUB_TOKEN in the environment first.
+python scripts/submit_pr.py --branch proof/my-lemma --title "Prove my lemma" -- lean/Conjectures/Cuts/Taskmylemma.lean
+```
+
+The bootstrap helper refuses to overwrite an existing directory and accepts `--sha256` for
+supply-chain verification. The PR helper reads `GITHUB_TOKEN` or `GH_TOKEN`; no credential is
+stored in the repository.
