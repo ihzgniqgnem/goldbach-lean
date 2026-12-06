@@ -1,4 +1,4 @@
-name: Verify Lean proof
+name: Verify Lean proofs
 
 on:
   pull_request:
@@ -15,11 +15,19 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Route GitHub downloads through DoH
+        run: |
+          set -euo pipefail
+          for host in github.com api.github.com raw.githubusercontent.com codeload.github.com objects.githubusercontent.com release-assets.githubusercontent.com; do
+            ip=$(curl -fsSL -H 'Accept: application/dns-json' "https://doh.pub/dns-query?name=${host}&type=A" | python3 -c 'import json,sys; print(next(a["data"] for a in json.load(sys.stdin)["Answer"] if a["type"] == 1))')
+            echo "${ip} ${host}" | sudo tee -a /etc/hosts
+          done
 
       - name: Install Lean 4.36.0
         run: |
@@ -30,24 +38,24 @@ jobs:
         working-directory: lean
         run: '$HOME/.elan/bin/lake exe cache get'
 
-      - name: Build the lemma
+      - name: Build all proof and audit modules
         working-directory: lean
-        run: '$HOME/.elan/bin/lake build Conjectures.Cuts.Taskb0825e6604efcdfa590e1f2c'
+        run: '$HOME/.elan/bin/lake build Conjectures Check'
 
-      - name: Audit the statement and the axiom dependencies
+      - name: Audit every statement and axiom dependency
         working-directory: lean
         run: |
           set -o pipefail
           "$HOME/.elan/bin/lake" env lean Check/Audit.lean | tee audit.log
           python3 ../scripts/check_audit.py audit.log
 
-      - name: Refuse sorry
+      - name: Refuse unfinished proofs
         run: |
-          if grep -n "sorry" lean/Conjectures/Cuts/Taskb0825e6604efcdfa590e1f2c.lean; then
-            echo "FAIL: sorry found in the proof"
+          if grep -R -n --include='*.lean' -E '\bsorry\b|\badmit\b' lean/Conjectures lean/External; then
+            echo "FAIL: unfinished proof found"
             exit 1
           fi
-          echo "OK: no sorry"
+          echo "OK: no unfinished proofs"
 
       - name: Merge the pull request
         if: github.event_name == 'pull_request'
