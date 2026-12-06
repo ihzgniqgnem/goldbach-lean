@@ -9,17 +9,23 @@ Lean 4 verification of Goldbach lemmas taken from the Goldbach research desk.
 - External, peer-reviewed results (for example Büthe's explicit bound for `ψ`) are declared as
   axioms under `lean/External/` and are audited by the CI workflow.
 - CI (`.github/workflows/verify.yml`) builds only changed Lean modules and their reverse
-  dependencies, audits only affected frozen statements, and merges the pull request once the
-  incremental audit passes. Documentation and helper-only changes skip Lean installation and
-  compilation; verifier changes run one smoke task.
+  dependencies and audits only affected frozen statements. Ordinary proof PRs merge after the
+  incremental audit; verifier and toolchain changes require a reviewed manual merge.
+  Documentation and helper-only changes skip Lean installation and compilation.
 
 ## Incremental CI
 
 `scripts/incremental_verify.py` diffs the PR against its base and excludes the aggregate
-`Check/Audit.lean` from the build graph. It generates a temporary audit containing only the
-selected tasks, so importing that audit cannot pull every proof into compilation. Toolchain
-changes select all tasks; verifier-only changes select one smoke task. After a merge, the same
-selection runs on `main` and refreshes the trusted `lean/.lake/build` cache used by later PRs.
+`Check/Audit.lean` from the build graph. It compares complete base/head audit blocks rather than
+relying on changed diff lines, then generates a temporary audit containing only selected tasks.
+PRs execute the planner and axiom checker extracted from the trusted base commit; submitted
+verifier changes receive only self-tests and cannot authorize their own merge. Toolchain changes
+select all tasks, while verifier-only changes select one smoke task.
+
+Automatic merges validate the current PR base and head and include the expected head SHA in the
+merge request. An explicit workflow dispatch then runs the same selection at the merge SHA and
+refreshes the trusted `lean/.lake/build` cache used by later PRs. Direct `main` pushes use the
+same incremental path with the newly merged, now-trusted verifier.
 
 ## Full build locally (optional)
 
