@@ -17,6 +17,6 @@ Lean 4 verification of Goldbach lemmas taken from the Goldbach research desk.
 ```sh
 cd lean
 lake exe cache get
-lake build Conjectures.Cuts.Taskb0825e6604efcdfa590e1f2c
+lake build Conjectures Check
 lake env lean Check/Audit.lean
 ```
