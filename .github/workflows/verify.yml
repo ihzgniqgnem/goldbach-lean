@@ -1,8 +1,9 @@
-name: Verify Lean proofs
+name: Verify Lean proofs incrementally
 
 on:
   pull_request:
-  workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: write
@@ -12,15 +13,14 @@ concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  CACHE_SCOPE: ${{ github.event_name == 'push' && 'main' || format('pr-{0}', github.event.pull_request.number) }}
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
       - name: Route GitHub downloads through DoH
         run: |
           set -euo pipefail
@@ -29,25 +29,43 @@ jobs:
             echo "${ip} ${host}" | sudo tee -a /etc/hosts
           done
 
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select changed modules and affected audits
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          THREE_DOT: ${{ github.event_name == 'pull_request' && '--three-dot' || '' }}
+        run: python3 scripts/incremental_verify.py plan --base "$BASE_SHA" --head "$HEAD_SHA" $THREE_DOT
+
       - name: Install Lean 4.36.0
+        if: steps.plan.outputs.lean == 'true'
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      - name: Restore trusted project build artifacts
+        if: steps.plan.outputs.lean == 'true'
+        uses: actions/cache@v4
+        with:
+          path: lean/.lake/build
+          key: project-olean-${{ runner.os }}-${{ env.CACHE_SCOPE }}-${{ github.sha }}
+          restore-keys: |
+            project-olean-${{ runner.os }}-main-
+            project-olean-${{ runner.os }}-${{ env.CACHE_SCOPE }}-
+
       - name: Fetch the Mathlib build cache
+        if: steps.plan.outputs.lean == 'true'
         working-directory: lean
         run: '$HOME/.elan/bin/lake exe cache get'
 
-      - name: Build all proof and audit modules
-        working-directory: lean
-        run: '$HOME/.elan/bin/lake build Conjectures Check'
-
-      - name: Audit every statement and axiom dependency
-        working-directory: lean
-        run: |
-          set -o pipefail
-          "$HOME/.elan/bin/lake" env lean Check/Audit.lean | tee audit.log
-          python3 ../scripts/check_audit.py audit.log
+      - name: Build and audit only affected modules
+        if: steps.plan.outputs.lean == 'true'
+        run: python3 scripts/incremental_verify.py run --lake "$HOME/.elan/bin/lake"
 
       - name: Refuse unfinished proofs
         run: |
@@ -57,7 +75,7 @@ jobs:
           fi
           echo "OK: no unfinished proofs"
 
-      - name: Merge the pull request
+      - name: Merge the verified pull request
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
