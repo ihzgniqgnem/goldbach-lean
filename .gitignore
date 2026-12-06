@@ -1,5 +1,8 @@
 .lake/
+.ci/
+__pycache__/
 lake-manifest.json
 *.olean
 *.ilean
+*.pyc
 *.trace
