@@ -34,14 +34,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Route GitHub downloads through DoH
-        run: |
-          set -euo pipefail
-          for host in github.com api.github.com raw.githubusercontent.com codeload.github.com objects.githubusercontent.com release-assets.githubusercontent.com; do
-            ip=$(curl -fsSL -H 'Accept: application/dns-json' "https://doh.pub/dns-query?name=${host}&type=A" | python3 -c 'import json,sys; print(next(a["data"] for a in json.load(sys.stdin)["Answer"] if a["type"] == 1))')
-            echo "${ip} ${host}" | sudo tee -a /etc/hosts
-          done
-
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.head || github.ref }}
@@ -87,6 +79,11 @@ jobs:
         run: |
           python3 -m py_compile scripts/incremental_verify.py scripts/check_audit.py
           python3 scripts/incremental_verify.py self-test
+
+      - name: Test PR automation helpers
+        run: |
+          python3 -m py_compile scripts/submit_pr.py scripts/download_bootstrap.py
+          python3 scripts/test_submit_pr.py
 
       - name: Install Lean 4.36.0
         if: steps.plan.outputs.lean == 'true'

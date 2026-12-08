@@ -38,16 +38,31 @@ lake env lean Check/Audit.lean
 
 ## Reusable bootstrap and PR helpers
 
-Both helpers use `https://doh.pub/dns-query` for GitHub DNS. They never submit or write to
-Goldbach research desk services. The PR helper compares blob hashes with `main`, uploads only
-changed files among those explicitly listed, normalizes UTF-8 text to LF, and creates or updates
-one commit on the PR branch. Repository text files use the same LF rule in `.gitattributes`.
+The local helpers use `https://doh.pub/dns-query` for GitHub DNS. GitHub Actions uses the
+standard GitHub network directly and does not depend on a third-party DNS service. The helpers
+never submit or write to Goldbach research desk services. The PR helper compares blob hashes
+with `main`, uploads only changed files among those explicitly listed, normalizes UTF-8 text to
+LF, and creates or updates one commit on the PR branch. Repository text files use the same LF
+rule in `.gitattributes`.
 
 ```sh
 python scripts/download_bootstrap.py --output goldbach-lean-main
 # Run from the repository root; set GITHUB_TOKEN in the environment first.
-python scripts/submit_pr.py --branch proof/my-lemma --title "Prove my lemma" -- lean/Conjectures/Cuts/Taskmylemma.lean lean/Check/Audit.lean
+# Ordinary proof: wait for CI and its automatic merge, then check main at the merge SHA.
+python scripts/submit_pr.py --branch proof/my-lemma --title "Prove my lemma" \
+  --wait --watch-main -- lean/Conjectures/Cuts/Taskmylemma.lean lean/Check/Audit.lean
+
+# Workflow/verifier change: explicitly authorize merging after successful verification.
+python scripts/submit_pr.py --branch chore/my-change --title "My verified change" \
+  --wait --merge-after-success --watch-main -- .github/workflows/verify.yml scripts/submit_pr.py
 ```
+
+With `--wait`, the helper follows only the workflow matching the submitted head SHA. On failure
+it prints the failed steps and the last 120 lines of each failed job log. Add `--rerun-failed 1`
+to retry transient failures once. A requested manual merge rechecks both base and head before
+using a guarded squash merge; `--merge-after-success` is therefore an explicit review decision,
+not a bypass of the verifier-change policy. `--watch-main` waits for the push or explicit
+workflow dispatch at the exact merge SHA.
 
 The bootstrap helper refuses to overwrite an existing directory and accepts `--sha256` for
 supply-chain verification. The PR helper reads `GITHUB_TOKEN` or `GH_TOKEN`; no credential is
