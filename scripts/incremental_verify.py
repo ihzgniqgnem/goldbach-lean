@@ -42,7 +42,10 @@ def task_modules(root):
     for path in (root / "lean/Conjectures").rglob("Task*.lean"):
         task_id = task_id_for(path.as_posix())
         if task_id:
-            result[task_id] = ".".join(path.relative_to(root / "lean").with_suffix("").parts)
+            module = ".".join(path.relative_to(root / "lean").with_suffix("").parts)
+            if task_id in result:
+                raise RuntimeError(f"duplicate Task{task_id}: {result[task_id]} and {module}")
+            result[task_id] = module
     return result
 
 
@@ -69,8 +72,7 @@ def closure(seeds, reverse):
     return affected
 
 
-def audit_blocks(root):
-    text = (root / "lean/Check/Audit.lean").read_text(encoding="utf-8")
+def parse_audit_blocks(text):
     blocks = {}
     for match in AUDIT.finditer(text):
         task_id = match.group("id")
@@ -80,7 +82,26 @@ def audit_blocks(root):
     return blocks
 
 
-def make_plan(root, changes, audit_diff=""):
+def audit_blocks(root):
+    return parse_audit_blocks((root / "lean/Check/Audit.lean").read_text(encoding="utf-8"))
+
+
+def changed_block_ids(before, after):
+    return {
+        task_id for task_id in set(before) | set(after)
+        if before.get(task_id) != after.get(task_id)
+    }
+
+
+def changed_audit_blocks(base, root):
+    original = subprocess.run(
+        ["git", "show", f"{base}:lean/Check/Audit.lean"],
+        check=True, capture_output=True, text=True, encoding="utf-8",
+    ).stdout
+    return changed_block_ids(parse_audit_blocks(original), audit_blocks(root))
+
+
+def make_plan(root, changes, changed_audit_ids=()):
     paths = [path for _, path in changes]
     for status, path in changes:
         if status == "D" and module_for(path):
@@ -90,7 +111,7 @@ def make_plan(root, changes, audit_diff=""):
     changed_modules = {module for _, path in changes if (module := module_for(path))}
     affected = closure(changed_modules, reverse_dependencies(root))
     selected = {task_id for task_id, module in tasks.items() if module in affected}
-    selected.update(TASK.findall(audit_diff))
+    selected.update(changed_audit_ids)
     unknown = selected - set(tasks)
     if unknown:
         raise RuntimeError(f"audit changes reference unknown tasks: {sorted(unknown)}")
@@ -152,6 +173,11 @@ def self_test(root):
     assert not make_plan(root, [("M", "README.md")])["lean"]
     verifier = make_plan(root, [("M", "scripts/check_audit.py")])
     assert verifier["tasks"] == [sample]
+    altered = blocks[sample].replace("≤", "<", 1)
+    changed = changed_block_ids({sample: blocks[sample]}, {sample: altered})
+    audit_only = make_plan(root, [], changed)
+    assert changed == {sample} and audit_only["tasks"] == [sample]
+    assert audit_only["modules"] == [tasks[sample]]
     generated = generate_audit(root, [sample])
     assert f"import {tasks[sample]}" in generated
     assert generated.count("#print axioms") == 1
@@ -173,13 +199,10 @@ def command_plan(args):
     root = Path.cwd()
     self_test(root)
     changes = parse_changes(git_diff(args.base, args.head, args.three_dot, "--name-status"))
-    audit_diff = ""
+    changed_audit_ids = set()
     if any(path == "lean/Check/Audit.lean" for _, path in changes):
-        audit_diff = git_diff(
-            args.base, args.head, args.three_dot, "--unified=0",
-            paths=["lean/Check/Audit.lean"],
-        )
-    plan = make_plan(root, changes, audit_diff)
+        changed_audit_ids = changed_audit_blocks(args.base, root)
+    plan = make_plan(root, changes, changed_audit_ids)
     output = root / ".ci/plan.json"
     output.parent.mkdir(exist_ok=True)
     output.write_text(json.dumps(plan, indent=2), encoding="utf-8")
@@ -223,7 +246,7 @@ def command_run(args):
     for task_id in plan["tasks"]:
         if f"Task{task_id}" not in result.stdout:
             raise RuntimeError(f"missing axiom report for Task{task_id}")
-    subprocess.run([sys.executable, str(root / "scripts/check_audit.py"), str(log)], check=True)
+    subprocess.run([sys.executable, args.checker, str(log)], check=True)
     print(f"Incremental verification OK: {len(plan['modules'])} modules, {len(plan['tasks'])} audits")
 
 
@@ -238,6 +261,7 @@ def main():
     plan.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT"))
     run = commands.add_parser("run")
     run.add_argument("--lake", required=True)
+    run.add_argument("--checker", default="scripts/check_audit.py")
     args = parser.parse_args()
     if args.command == "self-test":
         self_test(Path.cwd())

@@ -14,9 +14,9 @@ DOH = "https://doh.pub/dns-query"
 API = "https://api.github.com"
 
 
-def api(token, method, path, payload=None):
+def api(token, method, path, payload=None, missing_ok=False):
     command = [
-        "curl", "--doh-url", DOH, "-fsS", "-X", method,
+        "curl", "--doh-url", DOH, "-sS", "--fail-with-body", "-X", method,
         "-H", f"Authorization: Bearer {token}",
         "-H", "Accept: application/vnd.github+json",
         "-H", "X-GitHub-Api-Version: 2022-11-28",
@@ -32,6 +32,8 @@ def api(token, method, path, payload=None):
             command + [API + path], capture_output=True, text=True, encoding="utf-8"
         )
         if result.returncode:
+            if missing_ok and "Not Found" in result.stdout:
+                return None
             detail = result.stdout.strip() or result.stderr.strip()
             raise RuntimeError(detail)
         return json.loads(result.stdout)
@@ -86,9 +88,27 @@ def main():
             skipped += 1
             continue
         entries.append({"path": name, "mode": "100644", "type": "blob", "content": content})
+
+    owner = args.repo.split("/", 1)[0]
+    query = urlencode({"state": "open", "head": f"{owner}:{args.branch}"})
+    open_prs = api(token, "GET", f"{prefix}/pulls?{query}")
+    open_prs = [pr for pr in open_prs if pr["base"]["ref"] == args.base]
     if not entries:
+        if open_prs:
+            parser.error(
+                f"all files match {args.base}, but PR #{open_prs[0]['number']} is open; "
+                "close/reset that PR or supply real changes"
+            )
         print(f"All {skipped} file(s) already match {args.base}; no PR needed.")
         return
+
+    branch_ref = api(
+        token, "GET", f"{prefix}/git/refs/heads/{args.branch}", missing_ok=True
+    )
+    if branch_ref and not open_prs:
+        existing = api(token, "GET", f"{prefix}/git/commits/{branch_ref['object']['sha']}")
+        if existing["message"] != args.title:
+            parser.error(f"branch {args.branch} already exists with unrelated work; use another branch")
 
     tree = api(token, "POST", f"{prefix}/git/trees", {
         "base_tree": base_tree_sha, "tree": entries,
@@ -96,23 +116,21 @@ def main():
     commit = api(token, "POST", f"{prefix}/git/commits", {
         "message": args.title, "tree": tree["sha"], "parents": [base_sha],
     })
-
-    owner = args.repo.split("/", 1)[0]
-    query = urlencode({"state": "open", "head": f"{owner}:{args.branch}"})
-    open_prs = api(token, "GET", f"{prefix}/pulls?{query}")
-    open_prs = [pr for pr in open_prs if pr["base"]["ref"] == args.base]
-    if open_prs:
+    if branch_ref:
         api(token, "PATCH", f"{prefix}/git/refs/heads/{args.branch}", {
             "sha": commit["sha"], "force": True,
-        })
-        number = open_prs[0]["number"]
-        pr = api(token, "PATCH", f"{prefix}/pulls/{number}", {
-            "title": args.title, "body": args.body, "base": args.base,
         })
     else:
         api(token, "POST", f"{prefix}/git/refs", {
             "ref": f"refs/heads/{args.branch}", "sha": commit["sha"],
         })
+
+    if open_prs:
+        number = open_prs[0]["number"]
+        pr = api(token, "PATCH", f"{prefix}/pulls/{number}", {
+            "title": args.title, "body": args.body, "base": args.base,
+        })
+    else:
         pr = api(token, "POST", f"{prefix}/pulls", {
             "title": args.title, "head": args.branch, "base": args.base, "body": args.body,
         })
