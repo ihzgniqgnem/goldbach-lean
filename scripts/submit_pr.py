@@ -83,7 +83,7 @@ def main():
         path = Path(name)
         if not path.is_file():
             parser.error(f"not a file: {name}")
-        content = path.read_bytes().decode("utf-8")
+        content = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
         if base_blobs.get(name) == blob_sha(content.encode("utf-8")):
             skipped += 1
             continue

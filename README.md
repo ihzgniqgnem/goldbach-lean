@@ -40,7 +40,8 @@ lake env lean Check/Audit.lean
 
 Both helpers use `https://doh.pub/dns-query` for GitHub DNS. They never submit or write to
 Goldbach research desk services. The PR helper compares blob hashes with `main`, uploads only
-changed files among those explicitly listed, and creates or updates one commit on the PR branch.
+changed files among those explicitly listed, normalizes UTF-8 text to LF, and creates or updates
+one commit on the PR branch. Repository text files use the same LF rule in `.gitattributes`.
 
 ```sh
 python scripts/download_bootstrap.py --output goldbach-lean-main
