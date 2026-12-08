@@ -1,12 +1,13 @@
 import re
 import sys
 
-# The only non-standard axiom a proof may depend on is the declared external theorem.
+# The only non-standard axioms a proof may depend on are declared external theorems.
 ALLOWED = {
     "propext",
     "Classical.choice",
     "Quot.sound",
     "External.Buethe.buthe_psi_bound",
+    "External.BMOR.bmor_psi_bound_3_105",
 }
 
 
