@@ -16,6 +16,9 @@ import Conjectures.Cuts.Taska31d1c027f364c492c7a3a4d
 import Conjectures.Cuts.Task3674f293583dfaa8c9385057
 import Conjectures.Cuts.Task7fbdc3938a58cfd88786cdc4
 import Conjectures.Cuts.Task7aebf8488cf942446345e284
+import Conjectures.Cuts.Task6f9c96a742cea02671ada649
+import Conjectures.Cuts.Task2ad0eab4fc1ead57a1ac07f4
+import Conjectures.Cuts.Taskc83fcd7a65be97e2bbaf87e7
 
 /-- The published theorem must have exactly the frozen statement of the desk task. -/
 theorem audit_statement_b0825e6604efcdfa590e1f2c :
@@ -91,6 +94,18 @@ theorem audit_statement_7aebf8488cf942446345e284 :
     ∀ (x1 x2 x3 : ℕ), (3 : ℕ) ≤ x1 → x1 ≤ (105 : ℕ) → Even x1 → ¬(4 : ℕ) ∣ x1 → x2 < x1 → x2.Coprime x1 → (10 : ℕ) ^ (11 : ℕ) ≤ x3 → x3 ≤ (10 : ℕ) ^ (12 : ℕ) → |∑ x12 ∈ Finset.range (x3 + (1 : ℕ)) with x12 % x1 = x2 % x1, ArithmeticFunction.vonMangoldt x12 - ↑x3 / ↑x1.totient| ≤ (4 : ℝ) * √↑x3 + Real.log ↑x3 :=
   Conjectures.Cuts.Task7aebf8488cf942446345e284
 
+theorem audit_statement_6f9c96a742cea02671ada649 :
+    ∀ (x1 x2 x3 : ℕ), (3 : ℕ) ≤ x1 → x1 ≤ (52 : ℕ) → Odd x1 → Nat.Prime x1 → x2 < x1 → x2.Coprime x1 → (10 : ℕ) ^ (10 : ℕ) ≤ x3 → (10 : ℕ) ^ (11 : ℕ) < x3 → x3 ≤ (10 : ℕ) ^ (12 : ℕ) → |∑ x13 ∈ Finset.range (x3 + (1 : ℕ)) with x13 % x1 = x2 % x1, ArithmeticFunction.vonMangoldt x13 - ↑x3 / ↑x1.totient| ≤ (4 : ℝ) * √↑x3 :=
+  Conjectures.Cuts.Task6f9c96a742cea02671ada649
+
+theorem audit_statement_2ad0eab4fc1ead57a1ac07f4 :
+    ∀ (x1 x2 x3 : ℕ), (3 : ℕ) ≤ x1 → x1 ≤ (52 : ℕ) → Odd x1 → ¬Nat.Prime x1 → x2 < x1 → x2.Coprime x1 → (10 : ℕ) ^ (10 : ℕ) ≤ x3 → (10 : ℕ) ^ (11 : ℕ) < x3 → x3 ≤ (10 : ℕ) ^ (12 : ℕ) → |∑ x13 ∈ Finset.range (x3 + (1 : ℕ)) with x13 % x1 = x2 % x1, ArithmeticFunction.vonMangoldt x13 - ↑x3 / ↑x1.totient| ≤ (4 : ℝ) * √↑x3 :=
+  Conjectures.Cuts.Task2ad0eab4fc1ead57a1ac07f4
+
+theorem audit_statement_c83fcd7a65be97e2bbaf87e7 :
+    ∀ (x1 x2 x3 : ℕ), (3 : ℕ) ≤ x1 → x1 ≤ (105 : ℕ) → Even x1 → (4 : ℕ) ∣ x1 → x2 < x1 → x2.Coprime x1 → (10 : ℕ) ^ (11 : ℕ) ≤ x3 → x3 ≤ (10 : ℕ) ^ (12 : ℕ) → |∑ x12 ∈ Finset.range (x3 + (1 : ℕ)) with x12 % x1 = x2 % x1, ArithmeticFunction.vonMangoldt x12 - ↑x3 / ↑x1.totient| ≤ (4 : ℝ) * √↑x3 + Real.log ↑x3 :=
+  Conjectures.Cuts.Taskc83fcd7a65be97e2bbaf87e7
+
 #print axioms Conjectures.Cuts.Taskb0825e6604efcdfa590e1f2c
 #print axioms Conjectures.Cuts.Taskc05ea3fc074a9968e056d0a4
 #print axioms Conjectures.Cuts.Task08437a2fe7b06764506b7704
@@ -109,3 +124,6 @@ theorem audit_statement_7aebf8488cf942446345e284 :
 #print axioms Conjectures.Cuts.Task3674f293583dfaa8c9385057
 #print axioms Conjectures.Cuts.Task7fbdc3938a58cfd88786cdc4
 #print axioms Conjectures.Cuts.Task7aebf8488cf942446345e284
+#print axioms Conjectures.Cuts.Task6f9c96a742cea02671ada649
+#print axioms Conjectures.Cuts.Task2ad0eab4fc1ead57a1ac07f4
+#print axioms Conjectures.Cuts.Taskc83fcd7a65be97e2bbaf87e7
